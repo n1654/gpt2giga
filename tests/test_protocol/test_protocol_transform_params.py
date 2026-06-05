@@ -600,3 +600,64 @@ def test_apply_json_schema_resolves_refs():
     assert "$defs" not in params
     assert "$ref" not in params["properties"]["items"]["items"]
     assert params["properties"]["items"]["items"]["type"] == "object"
+
+
+def _tools_request():
+    return {
+        "model": "gpt-x",
+        "tools": [
+            {"type": "function", "function": {"name": "weather", "parameters": {}}},
+        ],
+    }
+
+
+@pytest.mark.parametrize("mode", ["auto", "none"])
+def test_function_call_policy_injected_when_configured(mode):
+    cfg = ProxyConfig(proxy=ProxySettings(function_call=mode))
+    rt = RequestTransformer(cfg, logger=logger)
+    out = rt.transform_chat_parameters(_tools_request())
+    assert out["function_call"] == mode
+
+
+def test_function_call_policy_default_does_not_add_field():
+    cfg = ProxyConfig()
+    rt = RequestTransformer(cfg, logger=logger)
+    out = rt.transform_chat_parameters(_tools_request())
+    assert "function_call" not in out
+
+
+def test_function_call_policy_not_added_without_functions():
+    cfg = ProxyConfig(proxy=ProxySettings(function_call="auto"))
+    rt = RequestTransformer(cfg, logger=logger)
+    out = rt.transform_chat_parameters({"model": "gpt-x"})
+    assert "function_call" not in out
+
+
+def test_function_call_policy_does_not_override_forced_function():
+    cfg = ProxyConfig(proxy=ProxySettings(function_call="none"))
+    rt = RequestTransformer(cfg, logger=logger)
+    data = _tools_request()
+    data["function_call"] = {"name": "weather"}
+    out = rt.transform_chat_parameters(data)
+    # Принудительный вызов конкретной функции имеет приоритет над политикой
+    assert out["function_call"] == {"name": "weather"}
+
+
+def test_function_call_policy_does_not_break_structured_output():
+    cfg = ProxyConfig(proxy=ProxySettings(function_call="none"))
+    rt = RequestTransformer(cfg, logger=logger)
+    data = _tools_request()
+    data["response_format"] = {
+        "type": "json_schema",
+        "json_schema": {"name": "Out", "schema": {"type": "object"}},
+    }
+    out = rt.transform_chat_parameters(data)
+    # structured output форсирует вызов своей функции, политика 'none' его не ломает
+    assert out["function_call"] == {"name": "Out"}
+
+
+def test_function_call_setting_normalizes_case_and_blank():
+    assert ProxySettings(function_call="AUTO").function_call == "auto"
+    assert ProxySettings(function_call="  None ").function_call == "none"
+    assert ProxySettings(function_call="").function_call is None
+    assert ProxySettings().function_call is None

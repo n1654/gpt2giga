@@ -310,7 +310,25 @@ class RequestTransformer:
                 elif hasattr(fn, "name") and getattr(fn, "name", None):
                     setattr(fn, "name", map_tool_name_to_gigachat(getattr(fn, "name")))
 
+        self._apply_function_call_policy(transformed)
+
         return transformed
+
+    def _apply_function_call_policy(self, transformed: Dict) -> None:
+        """Injects the global function_call policy (auto/none) into the payload.
+
+        Controlled by the GPT2GIGA_FUNCTION_CALL setting. Applied only when the
+        request carries functions and does not already force a specific function
+        (dict form, e.g. structured output or an explicit client tool choice).
+        """
+        mode = getattr(self.config.proxy_settings, "function_call", None)
+        if not mode:
+            return
+        if not transformed.get("functions"):
+            return
+        if isinstance(transformed.get("function_call"), dict):
+            return
+        transformed["function_call"] = mode
 
     @staticmethod
     def _apply_json_schema_as_function(

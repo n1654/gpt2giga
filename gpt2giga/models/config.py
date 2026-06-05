@@ -66,6 +66,16 @@ class ProxySettings(BaseSettings):
             "function-calling fallback, native передает response_format в GigaChat"
         ),
     )
+    function_call: Optional[Literal["auto", "none"]] = Field(
+        default=None,
+        description=(
+            "Глобальная политика вызова функций, передаваемая в GigaChat в поле "
+            "function_call: 'auto' — модель сама решает, вызывать ли функцию; "
+            "'none' — запретить вызов функций; пусто (по умолчанию) — поле "
+            "function_call не добавляется. Применяется только когда в запросе есть "
+            "functions и не задан принудительный вызов конкретной функции."
+        ),
+    )
     max_request_body_bytes: int = Field(
         default=DEFAULT_MAX_REQUEST_BODY_BYTES,
         description="Глобальный лимит размера HTTP-тела запроса в байтах (до парсинга JSON)",
@@ -124,6 +134,13 @@ class ProxySettings(BaseSettings):
     def normalize_structured_output_mode(cls, value):
         if isinstance(value, str):
             return value.strip().lower()
+        return value
+
+    @field_validator("function_call", mode="before")
+    @classmethod
+    def normalize_function_call(cls, value):
+        if isinstance(value, str):
+            return value.strip().lower() or None
         return value
 
     @model_validator(mode="after")
